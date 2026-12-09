@@ -12,16 +12,22 @@
   const enc = o => JSON.stringify(o);
   const dec = b => { try { return JSON.parse(typeof b === 'string' ? b : new TextDecoder().decode(b)); } catch (_) { return null; } };
 
+  const LOG = [];
+  const log = m => { LOG.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (params.get('debug')) { let el = document.getElementById('dbg'); if (!el) { el = document.createElement('pre'); el.id = 'dbg'; el.style.cssText = 'position:fixed;left:0;bottom:0;max-height:40vh;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99999;white-space:pre-wrap;max-width:100vw'; document.body.appendChild(el); } el.textContent = LOG.slice(-30).join('\n'); } };
+  addEventListener('error', e => log('JS-fout: ' + e.message));
   function connectBroker(list, opts, done) {
     let i = 0;
     const tryNext = () => {
       if (i >= list.length) return done(null, -1);
       const url = list[i], idx = i++;
       let settled = false;
-      const c = mqtt.connect(url, Object.assign({ connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true }, opts));
-      const fail = () => { if (settled) return; settled = true; c.end(true); tryNext(); };
+      log('verbinden met ' + url);
+      let c;
+      try { c = mqtt.connect(url, Object.assign({ connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true }, opts)); }
+      catch (err) { log('fout: ' + err.message); return tryNext(); }
+      const fail = (err) => { if (settled) return; settled = true; log('mislukt: ' + url + (err && err.message ? ' (' + err.message + ')' : ' (time-out)')); try { c.end(true); } catch (_) {} tryNext(); };
       const t = setTimeout(fail, 7000);
-      c.once('connect', () => { if (settled) return; settled = true; clearTimeout(t); done(c, idx); });
+      c.once('connect', () => { if (settled) return; settled = true; clearTimeout(t); log('verbonden: ' + url); try { done(c, idx); } catch (err) { log('fout na verbinden: ' + err.message); } });
       c.once('error', fail);
     };
     tryNext();
@@ -149,5 +155,5 @@
     };
   }
 
-  window.NET = { createHub, createLink, params };
+  window.NET = { createHub, createLink, params, log };
 })();
