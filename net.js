@@ -89,13 +89,13 @@
       peer = new Peer(PEER_OPTS);
       peer.on('open', () => {
         conn = peer.connect(PREFIX + code, { reliable: true });
-        const timer = setTimeout(() => { if (!ready) onState('notfound'); }, 12000);
+        const timer = setTimeout(() => { if (!ready) onState('blocked'); }, 15000);
         conn.on('open', () => { clearTimeout(timer); ready = true; onState('ok'); fire('connect'); });
         conn.on('data', m => { if (m && m.t) fire(m.t, m.d); });
         conn.on('close', () => { ready = false; onState('lost'); });
         conn.on('error', () => { ready = false; onState('lost'); });
       });
-      peer.on('error', e => { ready = false; onState(e && e.type === 'peer-unavailable' ? 'notfound' : 'lost'); });
+      peer.on('error', e => { ready = false; onState(e && e.type === 'peer-unavailable' ? 'notfound' : 'lost', e && e.type); });
     }
     connect();
     return {
