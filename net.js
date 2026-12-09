@@ -3,9 +3,14 @@
 (function () {
   const params = new URLSearchParams(location.search);
   // Openbare brokers (gratis, zonder account). De TV kiest de eerste die werkt en zet die in de QR-link.
+  // De eerste gebruikt de gewone webpoort (443) en komt dus ook door strenge netwerken heen.
   const BROKERS = params.get('broker')
-    ? [params.get('broker')]
-    : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+    ? [{ url: params.get('broker') }]
+    : [
+        { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
+        { url: 'wss://broker.emqx.io:8084/mqtt' },
+        { url: 'wss://broker.hivemq.com:8884/mqtt' },
+      ];
   const ROOT = 'straatgevecht-dammie-v1/';
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const rand = n => Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
@@ -19,11 +24,11 @@
     let i = 0;
     const tryNext = () => {
       if (i >= list.length) return done(null, -1);
-      const url = list[i], idx = i++;
+      const br = list[i], url = br.url, idx = i++;
       let settled = false;
       log('verbinden met ' + url);
       let c;
-      try { c = mqtt.connect(url, Object.assign({ connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true }, opts)); }
+      try { c = mqtt.connect(url, Object.assign({ connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true, username: br.username, password: br.password, clientId: 'sg_' + rand(12) }, opts)); }
       catch (err) { log('fout: ' + err.message); return tryNext(); }
       const fail = (err) => { if (settled) return; settled = true; log('mislukt: ' + url + (err && err.message ? ' (' + err.message + ')' : ' (time-out)')); try { c.end(true); } catch (_) {} tryNext(); };
       const t = setTimeout(fail, 7000);
