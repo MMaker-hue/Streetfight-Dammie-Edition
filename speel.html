@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#39b6ff">
+<title>Straatgevecht – Controller</title>
+<link href="fonts.css" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; font-family: Fredoka, "Trebuchet MS", sans-serif; color: #1a1a1a; background: linear-gradient(180deg, #39b6ff, #bdeaff) fixed; }
+  body { -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  .L { font-family: "Lilita One", Impact, sans-serif; }
+  .big { font-family: "Lilita One", Impact, sans-serif; -webkit-text-stroke: 3px #1a1a1a; paint-order: stroke fill; text-shadow: 0 3px 0 #1a1a1a; line-height: 1; }
+  .box { background: #fff; border: 5px solid #1a1a1a; border-radius: 22px; box-shadow: 0 6px 0 #1a1a1a; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* naam */
+  #nameScreen { padding: 34px 20px; text-align: center; }
+  #nameScreen .ribbon { display: inline-block; background: #e63946; border: 5px solid #1a1a1a; border-radius: 22px; padding: 6px 22px 10px; box-shadow: 0 6px 0 #1a1a1a; transform: rotate(-2deg); }
+  #nameScreen .heads { display: flex; justify-content: center; margin: 18px 0 6px; }
+  #nameScreen .heads img { width: 64px; height: 69px; margin: 0 -8px; }
+  input { width: 100%; max-width: 360px; font-family: inherit; font-size: 22px; font-weight: 700; padding: 14px; border-radius: 18px; border: 5px solid #1a1a1a; background: #fff; text-align: center; box-shadow: 0 5px 0 #1a1a1a; }
+  .btn { display: inline-block; margin-top: 18px; font-family: "Lilita One", Impact, sans-serif; font-size: 28px; color: #fff; -webkit-text-stroke: 2.5px #1a1a1a; paint-order: stroke fill; border: 6px solid #1a1a1a; border-radius: 22px; padding: 10px 34px; background: linear-gradient(180deg, #8bff6a, #2fc13a); box-shadow: 0 7px 0 #1a1a1a; }
+
+  /* kiezen */
+  #selectScreen { padding: 14px 12px 30px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .top .ribbon { background: #e63946; border: 4px solid #1a1a1a; border-radius: 16px; padding: 4px 14px 6px; box-shadow: 0 4px 0 #1a1a1a; }
+  #waitMsg { padding: 10px 14px; margin-bottom: 14px; font-weight: 700; font-size: 15px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: #fff; border: 5px solid #1a1a1a; border-radius: 22px; box-shadow: 0 6px 0 #1a1a1a; overflow: hidden; position: relative; }
+  .card .hd { height: 96px; border-bottom: 5px solid #1a1a1a; position: relative; }
+  .card .hd img { position: absolute; left: 0; top: -6px; width: 96px; height: 104px; }
+  .card .hd .nm { position: absolute; left: 100px; top: 12px; right: 8px; }
+  .card .nk { font-size: 26px; color: #fff; }
+  .card .rn { font-weight: 700; font-size: 14px; margin-top: 4px; }
+  .card .bd { padding: 10px 12px 12px; font-size: 13.5px; line-height: 1.35; font-weight: 600; }
+  .card .sp { margin-top: 8px; background: #fff7d6; border: 3px solid #1a1a1a; border-radius: 12px; padding: 6px 9px; }
+  .card .sp b { font-family: "Lilita One", Impact, sans-serif; font-weight: 400; color: #e63946; font-size: 16px; }
+  .card .who { position: absolute; right: 8px; top: 8px; font-family: "Lilita One", Impact, sans-serif; font-size: 14px; color: #fff; background: #e63946; border: 3px solid #1a1a1a; border-radius: 10px; padding: 0 8px; }
+  .card.mine { box-shadow: 0 0 0 5px #ffd23f, 0 6px 0 #1a1a1a; }
+  .card.mine .who { background: #ffd23f; color: #1a1a1a; }
+  .card.taken { opacity: .45; }
+
+  /* controller */
+  #padScreen { position: fixed; inset: 0; touch-action: none; overflow: hidden; }
+  #padBg { position: absolute; inset: 0; background: url(sprites/stage.svg) center/cover; opacity: .3; }
+  .hud { position: absolute; left: 10px; right: 10px; top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; background: #ffffffe0; border: 5px solid #1a1a1a; border-radius: 20px; padding: 6px 10px; box-shadow: 0 5px 0 #1a1a1a; }
+  .hud .por { width: 54px; height: 54px; flex: 0 0 54px; border-radius: 14px; border: 4px solid #1a1a1a; overflow: hidden; position: relative; }
+  .hud .por img { position: absolute; left: -4px; top: -2px; width: 56px; height: 61px; }
+  .hud .mid { flex: 1; min-width: 0; }
+  .hud .nk { font-family: "Lilita One", Impact, sans-serif; font-size: 20px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud .nk small { font-family: Fredoka, sans-serif; font-weight: 700; font-size: 12px; }
+  .hpbar { height: 18px; border-radius: 10px; border: 4px solid #1a1a1a; background: #3a1a1a; overflow: hidden; margin-top: 4px; }
+  #hpFill { height: 100%; width: 100%; background: linear-gradient(180deg, #8bff6a, #2fc13a); transition: width .15s; }
+  .pips { display: flex; gap: 4px; }
+  .pip { width: 22px; height: 22px; border-radius: 50%; border: 4px solid #1a1a1a; background: #ffffff80; }
+  .pip.on { background: radial-gradient(circle at 35% 35%, #fff59a, #ffb000); }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; top: 90px; display: flex; align-items: center; justify-content: space-between; padding: 10px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 10px; }
+  .arrows { display: flex; gap: 14px; }
+  .b { touch-action: none; border: 6px solid #1a1a1a; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; color: #fff; font-family: "Lilita One", Impact, sans-serif; -webkit-text-stroke: 2px #1a1a1a; paint-order: stroke fill; }
+  .b.down { transform: translateY(5px); box-shadow: 0 2px 0 #1a1a1a !important; filter: brightness(1.15); }
+  .dir { width: min(26vw, 26vh, 112px); height: min(26vw, 26vh, 112px); border-radius: 26px; background: linear-gradient(180deg, #ffffff, #cfe9ff); box-shadow: 0 7px 0 #1a1a1a; }
+  .dir svg { width: 46%; height: 46%; }
+  .acts { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 12px 14px; align-items: center; }
+  .round { width: min(25vw, 25vh, 106px); height: min(25vw, 25vh, 106px); border-radius: 50%; font-size: 21px; box-shadow: 0 7px 0 #1a1a1a, inset 0 -8px 0 #00000030, inset 0 6px 0 #ffffff70; }
+  #bAtk { background: radial-gradient(circle at 40% 30%, #ff8a80, #e63946); }
+  #bJump { background: radial-gradient(circle at 40% 30%, #8bff6a, #2fc13a); grid-row: 2; }
+  #bSp { grid-row: 1 / span 2; grid-column: 2; width: min(38vw, 38vh, 168px); height: min(38vw, 38vh, 168px); border-radius: 50%; font-size: 27px; background: radial-gradient(circle at 40% 30%, #fff59a, #ffc21a 55%, #ff9a00); box-shadow: 0 8px 0 #1a1a1a, 0 0 0 8px #ffffff90, 0 0 30px #ffd23f; }
+  #bSp small { font-family: Fredoka, sans-serif; -webkit-text-stroke: 0; color: #1a1a1a; background: #fff; border: 3px solid #1a1a1a; border-radius: 10px; padding: 0 8px; font-size: 13px; font-weight: 700; margin-top: 4px; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bSp.cool { background: radial-gradient(circle at 40% 30%, #e8e8e8, #a9b1ba); box-shadow: 0 8px 0 #1a1a1a; }
+  #padMsg { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font-size: 30px; color: #ffd23f; pointer-events: none; }
+  @media (orientation: portrait) {
+    .controls { flex-direction: column-reverse; justify-content: space-around; top: 96px; }
+    #padMsg { top: 100px; }
+  }
+</style>
+</head>
+<body>
+<div id="nameScreen" class="screen on">
+  <div class="ribbon"><div class="big" style="font-size:38px;color:#ffd23f">STRAATGEVECHT</div></div>
+  <div class="L" style="margin-top:12px;font-size:18px">De Vrienden Editie</div>
+  <div class="heads" id="heads"></div>
+  <div class="box" style="max-width:400px;margin:10px auto 0;padding:16px">
+    <div id="connMsg" class="L" style="font-size:22px">Verbinden met de TV...</div>
+    <div id="codeBox" style="display:none;margin-top:12px">
+      <div style="font-weight:700;margin-bottom:8px">Vul de code van het TV-scherm in:</div>
+      <input id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:6px">
+      <br><button class="btn" id="codeBtn">VERBIND</button>
+    </div>
+  </div>
+</div>
+
+<div id="selectScreen" class="screen">
+  <div class="top"><div class="ribbon"><div class="big" style="font-size:24px;color:#ffd23f">KIES JE VECHTER</div></div></div>
+  <div id="waitMsg" class="box"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div id="padScreen" class="screen">
+  <div id="padBg"></div>
+  <div class="hud">
+    <div class="por" id="miniHead"></div>
+    <div class="mid"><div class="nk" id="padName"></div><div class="hpbar"><div id="hpFill"></div></div></div>
+    <div class="pips"><div class="pip" id="pp0"></div><div class="pip" id="pp1"></div><div class="pip" id="pp2"></div></div>
+  </div>
+  <div class="controls">
+    <div class="arrows">
+      <button class="b dir" data-k="left" aria-label="Naar links"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M28 6 L10 20 L28 34Z" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/></svg></button>
+      <button class="b dir" data-k="right" aria-label="Naar rechts"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 6 L30 20 L12 34Z" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="4" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="acts">
+      <button class="b round" id="bAtk" data-k="attack">SLA</button>
+      <button class="b round" id="bJump" data-k="jump">SPRING</button>
+      <button class="b" id="bSp" data-k="special">SPECIAL<small id="spName"></small></button>
+    </div>
+  </div>
+  <div id="padMsg" class="big"></div>
+</div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="characters.js"></script>
+<script src="net.js"></script>
+<script>
+  const C = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  let myId = null, myChar = null, lobby = { phase: 'lobby', players: [] }, socket = null;
+  $('heads').innerHTML = CHARACTERS.map(c => `<img src="sprites/${c.id}_head.svg" alt="">`).join('');
+  const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+
+  function askCode(msg) {
+    show('nameScreen');
+    $('connMsg').textContent = msg || 'Scan de QR-code op de TV';
+    $('codeBox').style.display = 'block';
+  }
+  function go(code) {
+    code = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) return askCode('Scan de QR-code op de TV');
+    $('codeBox').style.display = 'none';
+    $('connMsg').textContent = 'Verbinden met de TV...';
+    socket = NET.createLink(code, st => {
+      if (st === 'notfound') askCode('Geen TV gevonden met deze code. Klopt de code?');
+      if (st === 'lost') { if (myId) { show('nameScreen'); $('connMsg').textContent = 'Verbinding met de TV kwijt.'; $('codeBox').style.display = 'block'; $('codeIn').value = code; } else askCode('Verbinden lukt niet. Probeer het nog eens.'); }
+    });
+    socket.on('connect', () => { $('connMsg').textContent = 'Verbonden!'; socket.emit('join', { name: 'Speler' }); });
+    bind();
+  }
+  $('codeBtn').onclick = () => { if (socket) location.href = 'speel.html?k=' + $('codeIn').value.trim().toUpperCase() + (NET.params.get('peerhost') ? '&peerhost=' + NET.params.get('peerhost') + '&peerport=' + (NET.params.get('peerport') || 9000) : ''); else go($('codeIn').value); };
+  $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeBtn').click(); });
+
+  function bind() {
+  socket.on('joined', d => { myId = d.id; render(); });
+  socket.on('pickError', msg => alert(msg));
+  socket.on('lobby', l => { lobby = l; const me = l.players.find(p => p.id === myId); myChar = me ? me.charId : null; render(); });
+
+  function render() {
+    if (!myId) return show('nameScreen');
+    if (lobby.phase === 'game' && myChar) { setupPad(); return show('padScreen'); }
+    show('selectScreen');
+    $('waitMsg').textContent = lobby.phase === 'game'
+      ? 'Er is een potje bezig. Kies alvast, je doet mee bij het volgende potje.'
+      : myChar ? `Jij bent ${C[myChar].nick}! Wachten tot het grote scherm op START drukt...` : 'Tik op een vechter om hem te kiezen.';
+    const by = {}; lobby.players.forEach(p => { if (p.charId) by[p.charId] = p; });
+    $('grid').innerHTML = CHARACTERS.map(c => {
+      const t = by[c.id], mine = t && t.id === myId;
+      return `<div class="card ${mine ? 'mine' : t ? 'taken' : ''}" data-id="${c.id}">
+        <div class="hd" style="background:radial-gradient(circle at 25% 40%, #fff, ${c.color} 60%)">
+          <img src="sprites/${c.id}_head.svg" alt="">
+          <div class="nm"><div class="big nk">${c.nick}</div><div class="rn">${c.name} · ${c.tagline}</div></div>
+          ${t ? `<div class="who">${mine ? 'JIJ' : 'GEKOZEN'}</div>` : ''}
+        </div>
+        <div class="bd">${c.bio}<div class="sp"><b>${c.special.name}</b><br>${c.special.desc}</div></div>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('.card').forEach(el => el.onclick = () => {
+      const id = el.dataset.id;
+      if (by[id] && by[id].id !== myId) return;
+      socket.emit('pick', { charId: id === myChar ? null : id });
+    });
+  }
+
+  const input = { left: false, right: false, jump: false, attack: false, special: false };
+  let padReady = false;
+  function setupPad() {
+    const c = C[myChar];
+    $('miniHead').innerHTML = `<img src="sprites/${c.id}_head.svg" alt="">`; $('miniHead').style.background = c.color;
+    $('padName').innerHTML = `${c.nick} <small>${c.name}</small>`;
+    $('spName').textContent = c.special.name;
+    if (padReady) return;
+    padReady = true;
+    document.querySelectorAll('[data-k]').forEach(btn => {
+      const k = btn.dataset.k;
+      const set = v => { if (input[k] === v) return; input[k] = v; btn.classList.toggle('down', v); socket.emit('input', input); if (v && navigator.vibrate) navigator.vibrate(12); };
+      btn.addEventListener('pointerdown', e => { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (_) {} set(true); });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, () => set(false)));
+    });
+  }
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('touchmove', e => { if ($('padScreen').classList.contains('on')) e.preventDefault(); }, { passive: false });
+
+  socket.on('status', d => {
+    const r = Math.max(0, d.hp / d.maxHp);
+    $('hpFill').style.width = (r * 100) + '%';
+    $('hpFill').style.background = r > 0.5 ? 'linear-gradient(180deg,#8bff6a,#2fc13a)' : r > 0.25 ? 'linear-gradient(180deg,#ffd36a,#ff8a1f)' : 'linear-gradient(180deg,#ff8a80,#e63946)';
+    for (let i = 0; i < 3; i++) $('pp' + i).classList.toggle('on', d.sp >= (i + 1) / 3 - 1e-6);
+    $('bSp').classList.toggle('cool', d.sp < 1);
+    $('padMsg').textContent = d.msg || (!d.alive ? 'K.O.! Kijk naar het grote scherm.' : '');
+  });
+  socket.on('hit', () => { if (navigator.vibrate) navigator.vibrate(70); });
+  socket.on('result', d => { $('padMsg').textContent = d.win ? 'JIJ WINT!' : `${d.winner} wint`; if (d.win && navigator.vibrate) navigator.vibrate([100, 60, 100, 60, 300]); });
+  }
+  go(NET.params.get('k'));
+</script>
+</body>
+</html>
