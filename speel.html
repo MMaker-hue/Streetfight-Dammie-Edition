@@ -121,7 +121,7 @@
   <div id="padMsg" class="big"></div>
 </div>
 
-<script src="lib/peerjs.min.js"></script>
+<script src="lib/mqtt.min.js"></script>
 <script src="characters.js"></script>
 <script src="net.js"></script>
 <script>
@@ -144,13 +144,12 @@
     $('connMsg').textContent = 'Verbinden met de TV...';
     socket = NET.createLink(code, st => {
       if (st === 'notfound') askCode('Geen TV gevonden met deze code. Klopt de code, en staat het TV-scherm nog open?');
-      if (st === 'blocked') askCode('TV gevonden, maar de directe verbinding lukt niet. Zit je op hetzelfde wifi-netwerk als de TV?');
       if (st === 'lost') { if (myId) { show('nameScreen'); $('connMsg').textContent = 'Verbinding met de TV kwijt.'; $('codeBox').style.display = 'block'; $('codeIn').value = code; } else askCode('Verbinden lukt niet. Probeer het nog eens.'); }
     });
     socket.on('connect', () => { $('connMsg').textContent = 'Verbonden!'; socket.emit('join', { name: 'Speler' }); });
     bind();
   }
-  $('codeBtn').onclick = () => { if (socket) location.href = 'speel.html?k=' + $('codeIn').value.trim().toUpperCase() + (NET.params.get('peerhost') ? '&peerhost=' + NET.params.get('peerhost') + '&peerport=' + (NET.params.get('peerport') || 9000) : ''); else go($('codeIn').value); };
+  $('codeBtn').onclick = () => { if (socket) location.href = 'speel.html?k=' + $('codeIn').value.trim().toUpperCase() + (NET.params.get('broker') ? '&broker=' + encodeURIComponent(NET.params.get('broker')) : ''); else go($('codeIn').value); };
   $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeBtn').click(); });
 
   function bind() {

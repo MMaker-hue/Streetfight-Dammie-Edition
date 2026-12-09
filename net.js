@@ -1,36 +1,54 @@
-// Verbinding zonder eigen server: de TV is de "server", telefoons verbinden er rechtstreeks mee (WebRTC via PeerJS).
-// Beide kanten krijgen een klein object met dezelfde vorm als socket.io: on(type, fn) en emit(type, data).
+// Verbinding zonder eigen server: TV en telefoons praten via een openbare MQTT-berichtenserver.
+// Werkt op elk netwerk (ook 4G). Beide kanten krijgen een klein object met dezelfde vorm als socket.io: on(type, fn) en emit(type, data).
 (function () {
   const params = new URLSearchParams(location.search);
-  // Alleen voor testen met een eigen PeerJS-server: ?peerhost=localhost&peerport=9000
-  const PEER_OPTS = params.get('peerhost')
-    ? { host: params.get('peerhost'), port: Number(params.get('peerport') || 9000), path: '/', secure: false }
-    : {};
-  const PREFIX = 'straatgevecht-vrienden-';
+  // Openbare brokers (gratis, zonder account). De TV kiest de eerste die werkt en zet die in de QR-link.
+  const BROKERS = params.get('broker')
+    ? [params.get('broker')]
+    : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  const ROOT = 'straatgevecht-dammie-v1/';
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const makeCode = () => Array.from({ length: 5 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
-  const testParams = () => params.get('peerhost') ? `&peerhost=${encodeURIComponent(params.get('peerhost'))}&peerport=${encodeURIComponent(params.get('peerport') || 9000)}` : '';
+  const rand = n => Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
+  const enc = o => JSON.stringify(o);
+  const dec = b => { try { return JSON.parse(typeof b === 'string' ? b : new TextDecoder().decode(b)); } catch (_) { return null; } };
+
+  function connectBroker(list, opts, done) {
+    let i = 0;
+    const tryNext = () => {
+      if (i >= list.length) return done(null, -1);
+      const url = list[i], idx = i++;
+      let settled = false;
+      const c = mqtt.connect(url, Object.assign({ connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true }, opts));
+      const fail = () => { if (settled) return; settled = true; c.end(true); tryNext(); };
+      const t = setTimeout(fail, 7000);
+      c.once('connect', () => { if (settled) return; settled = true; clearTimeout(t); done(c, idx); });
+      c.once('error', fail);
+    };
+    tryNext();
+  }
 
   // ---------------- TV / groot scherm ----------------
   function createHub(onReady, onState) {
     const handlers = {};
-    const conns = {};
     const state = { phase: 'lobby', players: {} };
+    const seen = {};
     const validIds = new Set(CHARACTERS.map(c => c.id));
-    let code = makeCode(), peer;
+    const code = rand(5), base = ROOT + code + '/';
+    let client = null;
 
     const fire = (t, d) => (handlers[t] || []).forEach(fn => fn(d));
-    const sendTo = (id, t, d) => { const c = conns[id]; if (c && c.open) { try { c.send({ t, d }); } catch (_) {} } };
+    const pub = (topic, obj, retain) => { if (client && client.connected) client.publish(base + topic, enc(obj), { qos: 0, retain: !!retain }); };
+    const sendTo = (id, t, d) => pub('down/' + id, { t, d });
     const lobbyPayload = () => ({ phase: state.phase, players: Object.values(state.players) });
-    const broadcast = () => { const l = lobbyPayload(); Object.keys(conns).forEach(id => sendTo(id, 'lobby', l)); fire('lobby', l); };
-    const leave = id => { delete conns[id]; if (state.players[id]) { delete state.players[id]; broadcast(); } };
+    const broadcast = () => { const l = lobbyPayload(); pub('all', { t: 'lobby', d: l }); fire('lobby', l); };
+    const leave = id => { delete seen[id]; if (state.players[id]) { delete state.players[id]; broadcast(); } };
 
-    function handle(conn, msg) {
-      if (!msg || typeof msg !== 'object') return;
-      const id = conn.peer, d = msg.d || {};
+    function handle(id, msg) {
+      if (!msg || typeof msg !== 'object' || !/^[A-Z0-9]{10}$/.test(id)) return;
+      seen[id] = Date.now();
+      const d = msg.d || {};
       if (msg.t === 'join') {
-        const name = String(d.name || '').trim().slice(0, 16) || 'Speler';
-        state.players[id] = { id, name, charId: null };
+        if (!state.players[id]) state.players[id] = { id, name: 'Speler', charId: null };
         sendTo(id, 'joined', { id });
         broadcast();
       } else if (msg.t === 'pick') {
@@ -43,31 +61,32 @@
       } else if (msg.t === 'input') {
         if (!state.players[id]) return;
         fire('input', { id, left: !!d.left, right: !!d.right, jump: !!d.jump, attack: !!d.attack, special: !!d.special });
-      }
+      } else if (msg.t === 'bye') leave(id);
     }
 
-    function start() {
-      peer = new Peer(PREFIX + code, PEER_OPTS);
-      peer.on('open', () => {
-        const url = new URL('speel.html', location.href);
-        url.search = '?k=' + code + testParams();
-        onReady({ code, url: url.toString() });
+    connectBroker(BROKERS, { will: { topic: base + 'tv', payload: '', retain: true, qos: 1 } }, (c, idx) => {
+      if (!c) { onState('error', 'geen berichtenserver bereikbaar'); return; }
+      client = c;
+      const online = () => {
+        client.subscribe(base + 'up/+', { qos: 0 });
+        client.publish(base + 'tv', enc({ on: Date.now() }), { qos: 1, retain: true });
         onState('ok');
+      };
+      online();
+      client.on('connect', online);
+      client.on('reconnect', () => onState('reconnect'));
+      client.on('message', (topic, payload) => {
+        const id = topic.slice((base + 'up/').length);
+        handle(id, dec(payload));
       });
-      peer.on('connection', conn => {
-        conn.on('open', () => { conns[conn.peer] = conn; });
-        conn.on('data', m => handle(conn, m));
-        conn.on('close', () => leave(conn.peer));
-        conn.on('error', () => leave(conn.peer));
-      });
-      peer.on('disconnected', () => { onState('reconnect'); try { peer.reconnect(); } catch (_) {} });
-      peer.on('error', e => {
-        if (e && e.type === 'unavailable-id') { peer.destroy(); code = makeCode(); start(); return; }
-        if (e && e.type === 'peer-unavailable') return;
-        onState('error', e && e.type);
-      });
-    }
-    start();
+      const url = new URL('speel.html', location.href);
+      url.search = '?k=' + code + (idx > 0 ? '&b=' + idx : '') + (params.get('broker') ? '&broker=' + encodeURIComponent(params.get('broker')) : '');
+      onReady({ code, url: url.toString() });
+      // spelers die niets meer laten horen opruimen
+      setInterval(() => { const now = Date.now(); Object.keys(seen).forEach(id => { if (now - seen[id] > 20000) leave(id); }); }, 4000);
+      // na het sluiten van de pagina de "TV online"-melding wissen
+      addEventListener('pagehide', () => { try { client.publish(base + 'tv', '', { retain: true }); } catch (_) {} });
+    });
 
     return {
       on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
@@ -82,26 +101,51 @@
   // ---------------- telefoon ----------------
   function createLink(code, onState) {
     const handlers = {};
-    let peer, conn, ready = false;
     const fire = (t, d) => (handlers[t] || []).forEach(fn => fn(d));
-    function connect() {
+    let id = sessionStorage.getItem('sg_pid');
+    if (!id || !/^[A-Z0-9]{10}$/.test(id)) { id = rand(10); sessionStorage.setItem('sg_pid', id); }
+    const base = ROOT + code + '/';
+    let client = null, tvOnline = false, everOnline = false, ping = null;
+    const first = Number(params.get('b') || 0);
+    const order = BROKERS.map((_, i) => (first + i) % BROKERS.length).map(i => BROKERS[i]);
+
+    function attempt(list) {
       onState('connecting');
-      peer = new Peer(PEER_OPTS);
-      peer.on('open', () => {
-        conn = peer.connect(PREFIX + code, { reliable: true });
-        const timer = setTimeout(() => { if (!ready) onState('blocked'); }, 15000);
-        conn.on('open', () => { clearTimeout(timer); ready = true; onState('ok'); fire('connect'); });
-        conn.on('data', m => { if (m && m.t) fire(m.t, m.d); });
-        conn.on('close', () => { ready = false; onState('lost'); });
-        conn.on('error', () => { ready = false; onState('lost'); });
+      connectBroker(list, { will: { topic: base + 'up/' + id, payload: enc({ t: 'bye' }), qos: 0, retain: false } }, (c) => {
+        if (!c) { onState('lost'); return; }
+        client = c;
+        const notFoundTimer = setTimeout(() => {
+          if (tvOnline) return;
+          c.end(true);
+          const rest = list.slice(1);
+          if (rest.length && !params.get('b')) attempt(rest); else onState('notfound');
+        }, 5000);
+        const sub = () => client.subscribe([base + 'tv', base + 'all', base + 'down/' + id], { qos: 0 });
+        sub();
+        client.on('connect', () => { sub(); if (tvOnline) fire('connect'); });
+        client.on('offline', () => onState('lost'));
+        client.on('message', (topic, payload) => {
+          if (topic === base + 'tv') {
+            const on = payload && payload.length > 0;
+            if (on && !tvOnline) { tvOnline = true; clearTimeout(notFoundTimer); everOnline = true; onState('ok'); fire('connect'); }
+            if (!on && tvOnline) { tvOnline = false; onState('lost'); }
+            return;
+          }
+          const m = dec(payload);
+          if (m && m.t) fire(m.t, m.d);
+        });
+        clearInterval(ping);
+        ping = setInterval(() => { if (tvOnline) send({ t: 'ping' }); }, 5000);
       });
-      peer.on('error', e => { ready = false; onState(e && e.type === 'peer-unavailable' ? 'notfound' : 'lost', e && e.type); });
     }
-    connect();
+    function send(obj) { if (client && client.connected) client.publish(base + 'up/' + id, enc(obj), { qos: 0 }); }
+    addEventListener('pagehide', () => send({ t: 'bye' }));
+    attempt(order);
+
     return {
       on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
-      emit(t, d) { if (ready && conn && conn.open) { try { conn.send({ t, d }); } catch (_) {} } },
-      get id() { return peer && peer.id; },
+      emit(t, d) { send({ t, d }); },
+      get id() { return id; },
     };
   }
 
