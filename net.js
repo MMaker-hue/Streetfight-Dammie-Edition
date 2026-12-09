@@ -102,9 +102,21 @@
     return {
       on(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
       emit(t, d) {
-        if (t === 'start') { state.phase = 'game'; broadcast(); }
+        if (t === 'addCpu') {
+          const taken = new Set(Object.values(state.players).map(p => p.charId));
+          const free = CHARACTERS.map(c => c.id).filter(id => !taken.has(id));
+          if (!free.length) return;
+          const cid = 'CPU' + rand(7);
+          state.players[cid] = { id: cid, name: 'CPU', charId: free[Math.floor(Math.random() * free.length)], cpu: true };
+          broadcast();
+        }
+        else if (t === 'removeCpu') {
+          const cpus = Object.values(state.players).filter(p => p.cpu);
+          if (cpus.length) { delete state.players[cpus[cpus.length - 1].id]; broadcast(); }
+        }
+        else if (t === 'start') { state.phase = 'game'; broadcast(); }
         else if (t === 'toLobby') { state.phase = 'lobby'; broadcast(); }
-        else if (t === 'toPlayer' && d && ['status', 'hit', 'result'].includes(d.type)) sendTo(d.id, d.type, d.data);
+        else if (t === 'toPlayer' && d && !String(d.id).startsWith('CPU') && ['status', 'hit', 'result'].includes(d.type)) sendTo(d.id, d.type, d.data);
       },
     };
   }

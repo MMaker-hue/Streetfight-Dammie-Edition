@@ -8,4 +8,6 @@ Multiplayer vechtspel: de TV is de arena, telefoons zijn de controllers.
 - TV en telefoons hebben internet nodig, maar hoeven niet op hetzelfde wifi-netwerk te zitten. 4G werkt ook.
 - Lettertypes, tekeningen en bibliotheken staan allemaal in deze repo.
 
+**Tegen de CPU:** klik in de lobby op **+ CPU** (meerdere keren mag) en kies het niveau met de oranje knop (Makkelijk, Normaal of Moeilijk). Met één telefoon en een CPU kun je al starten. **− CPU** haalt er weer een weg.
+
 Teksten, bijnamen en specials aanpassen: `characters.js`. Hoe de specials werken: `index.html`, onder `SPECIALS`.

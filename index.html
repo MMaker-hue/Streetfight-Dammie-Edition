@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Straatgevecht – De Vrienden Editie</title>
-<link href="fonts.css?v=6" rel="stylesheet">
+<link href="fonts.css?v=7" rel="stylesheet">
 <style>
   html, body { margin: 0; height: 100%; background: #12324d; overflow: hidden; font-family: Fredoka, "Trebuchet MS", sans-serif; color: #1a1a1a; }
   #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -36,7 +36,10 @@
   .side .chip { margin-top: 6px; display: inline-block; font-weight: 700; font-size: 15px; background: #fff; border: 3px solid #1a1a1a; border-radius: 10px; padding: 2px 10px; }
   #qrbox { position: absolute; left: 400px; top: 444px; width: 480px; display: flex; align-items: center; gap: 16px; padding: 10px 16px; box-sizing: border-box; }
   #qr { width: 104px; height: 104px; border: 3px solid #1a1a1a; border-radius: 10px; }
-  #startBtn { position: absolute; left: 500px; top: 588px; width: 280px; }
+  #startBtn { position: absolute; left: 396px; top: 590px; width: 236px; }
+  #cpuBox { position: absolute; left: 646px; top: 584px; width: 238px; display: flex; flex-wrap: wrap; gap: 8px; }
+  #cpuBox button { font-family: "Lilita One", Impact, sans-serif; font-size: 20px; color: #fff; -webkit-text-stroke: 2px #1a1a1a; paint-order: stroke fill; border: 5px solid #1a1a1a; border-radius: 16px; box-shadow: 0 5px 0 #1a1a1a; cursor: pointer; padding: 4px 0; background: linear-gradient(180deg, #b388ff, #7b3fc4); flex: 1 1 100px; }
+  #cpuBox #cpuLvl { flex-basis: 100%; font-size: 16px; background: linear-gradient(180deg, #ffd36a, #ff9a1f); }
 
   /* gevecht */
   #cv { position: absolute; left: 0; top: 0; display: none; }
@@ -111,6 +114,10 @@
       </div>
     </div>
     <button id="startBtn" class="btn" disabled>START!</button>
+    <div id="cpuBox">
+      <button id="cpuAdd">+ CPU</button><button id="cpuDel">− CPU</button>
+      <button id="cpuLvl">CPU: NORMAAL</button>
+    </div>
   </div>
 
   <!-- ============ GEVECHT ============ -->
@@ -141,10 +148,10 @@
   </div>
 </div></div>
 
-<script src="lib/mqtt.min.js?v=6"></script>
-<script src="lib/qrcode.js?v=6"></script>
-<script src="characters.js?v=6"></script>
-<script src="net.js?v=6"></script>
+<script src="lib/mqtt.min.js?v=7"></script>
+<script src="lib/qrcode.js?v=7"></script>
+<script src="characters.js?v=7"></script>
+<script src="net.js?v=7"></script>
 <script>
 // ====================== basis ======================
 const socket = NET.createHub(info => {
@@ -196,7 +203,7 @@ function renderLobby() {
     const p = by[c.id];
     return `<div class="card ${p ? 'taken' : ''}" style="background:radial-gradient(circle at 50% 30%, #ffffff, ${c.color} 70%)">
       <img src="sprites/${c.id}_head.svg" alt="">
-      ${p ? `<div class="pl">GEKOZEN</div>` : ''}
+      ${p ? `<div class="pl" style="${p.cpu ? 'background:#7b3fc4' : ''}">${p.cpu ? 'CPU' : 'GEKOZEN'}</div>` : ''}
       <div class="lab"><div class="nk">${c.nick}</div><div class="rn">${c.name}</div></div></div>`;
   }).join('');
   const picked = lobby.players.filter(p => p.charId);
@@ -208,16 +215,22 @@ function renderLobby() {
       <img class="fig" src="sprites/${c.id}_idle.svg" style="${right ? 'left:auto;right:20px;transform:scaleX(-1)' : ''}" alt="">
       <div class="who" style="${right ? 'left:auto;right:24px;text-align:right' : ''}">
         <div class="big" style="font-size:46px;color:#ffd23f;white-space:nowrap">${c.nick}</div>
-        <div class="chip"><b>${c.name}</b> · <span style="color:#e63946">${c.special.name}</span></div>
+        <div class="chip"><b>${c.name}</b>${p.cpu ? ' · CPU' : ''} · <span style="color:#e63946">${c.special.name}</span></div>
       </div>`;
   };
   side($('sideL'), picked[0], false);
   side($('sideR'), picked[1], true);
-  const total = lobby.players.length;
-  $('waiting').textContent = total === 0 ? 'Wachten op spelers... Je telefoon wordt je controller.' : `${total} telefoon(s) verbonden, ${picked.length} van 8 vechters gekozen${picked.length < 2 ? ' (minimaal 2 nodig)' : ''}.`;
+  
+  const humans = lobby.players.filter(p => !p.cpu).length, cpus = lobby.players.length - humans;
+  $('waiting').textContent = (humans === 0 && cpus === 0) ? 'Wachten op spelers... Je telefoon wordt je controller.' : `${humans} telefoon(s)${cpus ? ` + ${cpus} CPU` : ''}, ${picked.length} van 8 vechters gekozen${picked.length < 2 ? ' (minimaal 2 nodig)' : ''}.`;
   $('startBtn').disabled = picked.length < 2;
 }
 $('startBtn').onclick = () => socket.emit('start');
+$('cpuAdd').onclick = () => socket.emit('addCpu');
+$('cpuDel').onclick = () => socket.emit('removeCpu');
+const LEVELS = { MAKKELIJK: { react: 0.5, aggr: 0.4, sp: 0.25, jump: 0.04 }, NORMAAL: { react: 0.26, aggr: 0.7, sp: 0.55, jump: 0.07 }, MOEILIJK: { react: 0.12, aggr: 0.92, sp: 0.9, jump: 0.1 } };
+let cpuLevel = 'NORMAAL';
+$('cpuLvl').onclick = () => { const k = Object.keys(LEVELS); cpuLevel = k[(k.indexOf(cpuLevel) + 1) % k.length]; $('cpuLvl').textContent = 'CPU: ' + cpuLevel; };
 $('againBtn').onclick = () => startRound();
 $('lobbyBtn').onclick = () => socket.emit('toLobby');
 document.addEventListener('keydown', e => {
@@ -235,7 +248,7 @@ let SIZE = 300;
 function makeFighter(p, i, n) {
   const ch = C[p.charId];
   const x = n === 1 ? W / 2 : 150 + i * ((W - 300) / (n - 1));
-  return { id: p.id, player: p.name, ch, x, y: GROUND, vx: 0, vy: 0, face: x < W / 2 ? 1 : -1,
+  return { id: p.id, player: p.name, cpu: !!p.cpu, ch, x, y: GROUND, vx: 0, vy: 0, face: x < W / 2 ? 1 : -1,
     hp: ch.stats.hp, maxHp: ch.stats.hp, onGround: true, jumps: 2,
     atkCd: 0, atkAnim: 0, atkType: 'punch', atkN: 0, spT: ch.special.cd * 0.35, throwAnim: 0,
     stun: 0, laugh: 0, slow: 0, invis: 0, speedBuff: 0, powerBuff: 0, spin: 0, spinTick: 0, alexPending: false, slam: false,
@@ -292,7 +305,7 @@ function updateHud() {
   });
   $('timer').firstElementChild.textContent = Math.max(0, Math.ceil(timeLeft));
 }
-const who = f => f.ch.name;
+const who = f => f.ch.name + (f.cpu ? ' · CPU' : '');
 const spFrac = f => Math.min(1, 1 - f.spT / f.ch.special.cd);
 
 // ====================== hulpjes ======================
@@ -397,6 +410,35 @@ function attack(f) {
   });
 }
 
+// ====================== CPU ======================
+const RANGED = ['nadir', 'rahim', 'ritchi', 'felicio', 'alex'];
+function cpuThink(f, dt) {
+  const L = LEVELS[cpuLevel];
+  const ai = f.ai || (f.ai = { t: Math.random() * 0.4, pressT: 0, inp: {} });
+  const inp = Object.assign({}, ai.inp);
+  if (ai.pressT > 0) ai.pressT -= dt; else { inp.attack = false; inp.special = false; inp.jump = false; }
+  const press = k => { inp[k] = true; ai.pressT = 0.07; };
+  ai.t -= dt;
+  if (ai.t <= 0 && f.alive) {
+    ai.t = L.react * (0.6 + Math.random() * 0.8);
+    inp.left = inp.right = false;
+    const tgt = enemies(f).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))[0];
+    if (tgt) {
+      const dx = tgt.x - f.x, dist = Math.abs(dx), dir = Math.sign(dx) || 1, reach = SIZE * 0.5;
+      const scared = f.hp / f.maxHp < 0.25 && Math.random() < 0.3;
+      if (scared && dist < reach * 1.6) { if (dir > 0) inp.left = true; else inp.right = true; }
+      else if (dist > reach * 0.9) { if (dir > 0) inp.right = true; else inp.left = true; }
+      if (dist < reach && Math.random() < L.aggr) press('attack');
+      if (Math.random() < L.jump || (tgt.y < f.y - 80 && Math.random() < 0.4)) press('jump');
+      if (f.spT <= 0 && Math.random() < L.sp) {
+        if ((RANGED.includes(f.ch.id) && dist < 900) || (!RANGED.includes(f.ch.id) && dist < SIZE * 0.9)) press('special');
+      }
+    }
+  }
+  ai.inp = inp;
+  inputs[f.id] = inp;
+}
+
 // ====================== update ======================
 function update(dt) {
   const k = dt * 60;
@@ -408,6 +450,7 @@ function update(dt) {
   if (countdown > 0) countdown -= dt;
   else if (!roundOver) timeLeft -= dt;
 
+  fighters.forEach(f => { if (f.cpu) cpuThink(f, dt); });
   for (const f of fighters) {
     ['atkCd', 'atkAnim', 'stun', 'laugh', 'slow', 'speedBuff', 'powerBuff', 'hitFlash', 'hurtT', 'throwAnim', 'comboT'].forEach(key => f[key] = Math.max(0, f[key] - dt));
     if (countdown <= 0 && !roundOver && f.alive) f.spT = Math.max(0, f.spT - dt);
@@ -497,7 +540,7 @@ function showWinner() {
   const e = $('end');
   if (w) {
     e.querySelector('.fig').src = `sprites/${w.ch.id}_idle.svg`;
-    $('endLbl').textContent = 'WINNAAR · ' + w.ch.name;
+    $('endLbl').textContent = 'WINNAAR · ' + w.ch.name + (w.cpu ? ' (CPU)' : '');
     $('endNick').textContent = w.ch.nick + ' WINT!';
     $('endQuote').textContent = `"${rnd(w.ch.quotes)}"`;
   } else {
@@ -564,7 +607,7 @@ function drawFighter(f) {
   }
   // naam
   ctx.font = '700 16px Fredoka, sans-serif'; ctx.textAlign = 'center';
-  const nm = f.ch.name, tw = ctx.measureText(nm).width + 18;
+  const nm = f.ch.name + (f.cpu ? ' (CPU)' : ''), tw = ctx.measureText(nm).width + 18;
   const ny = f.y - h * 0.98;
   if (f.alive) { ctx.fillStyle = '#ffffffe0'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 3; rr(f.x - tw / 2, ny - 22, tw, 24, 10); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#1a1a1a'; ctx.fillText(nm, f.x, ny - 4); }
